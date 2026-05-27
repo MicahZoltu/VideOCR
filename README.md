@@ -242,12 +242,25 @@ The build uses cache mounts for apt, pip, and downloaded archives. Rebuilds afte
 
 ### Running
 
+Single video:
+
 ```bash
 docker run --gpus all -v /path/to/videos:/videos videocr \
   --video_path /videos/example.mp4 \
   --lang en \
   --use_gpu true
 ```
+
+All videos in a folder:
+
+```bash
+docker run --gpus all -v /path/to/videos:/videos videocr \
+  --video_path /videos \
+  --lang en \
+  --use_gpu true
+```
+
+When `--video_path` is a directory, VideOCR processes all `.mp4`, `.mkv`, `.avi`, and `.mov` files in that directory and writes an `.srt` file alongside each video. PaddleOCR models are loaded once and reused across videos for faster batch processing.
 
 The `--output` path defaults to the video's directory with an `.srt` extension. Mount your video directory to make both input and output accessible:
 

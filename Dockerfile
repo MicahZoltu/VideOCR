@@ -99,9 +99,13 @@ COPY <<-'EOF' /app/entrypoint.sh
 	fi
 
 	if [[ "$HAS_OUTPUT" == false ]]; then
-		OUTPUT_DIR=$(dirname "$VIDEO_PATH")
-		OUTPUT_BASE=$(basename "${VIDEO_PATH%.*}").srt
-		set -- --output "${OUTPUT_DIR}/${OUTPUT_BASE}" "$@"
+		if [[ -d "$VIDEO_PATH" ]]; then
+			set -- --output "$VIDEO_PATH" "$@"
+		else
+			OUTPUT_DIR=$(dirname "$VIDEO_PATH")
+			OUTPUT_BASE=$(basename "${VIDEO_PATH%.*}").srt
+			set -- --output "${OUTPUT_DIR}/${OUTPUT_BASE}" "$@"
+		fi
 	fi
 
 	exec python3 /app/CLI/videocr_cli.py --allow_system_sleep true "$@"

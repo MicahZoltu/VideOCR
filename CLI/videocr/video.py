@@ -42,6 +42,11 @@ class Video:
     start_time_offset_ms: float
     avg_frame_duration_ms: float
 
+    _cached_det_model: Any = None
+    _cached_det_model_key: tuple | None = None
+    _cached_ocr_model: Any = None
+    _cached_ocr_model_key: tuple | None = None
+
     def __init__(self, path: str, det_model_dir: str, rec_model_dir: str, cls_model_dir: str, google_lens_path: str | None = None, paddleocr_path: str | None = None) -> None:
         self.path = path
         self.paddleocr_path = paddleocr_path
@@ -542,10 +547,16 @@ class Video:
             else:
                 from paddleocr import TextDetection
 
-                det_model = TextDetection(
-                    model_name=os.path.basename(self.det_model_dir),
-                    model_dir=self.det_model_dir,
-                )
+                det_key = (self.det_model_dir,)
+                if Video._cached_det_model is not None and Video._cached_det_model_key == det_key:
+                    det_model = Video._cached_det_model
+                else:
+                    det_model = TextDetection(
+                        model_name=os.path.basename(self.det_model_dir),
+                        model_dir=self.det_model_dir,
+                    )
+                    Video._cached_det_model = det_model
+                    Video._cached_det_model_key = det_key
 
                 print("Starting PaddleOCR...", flush=True)
 
@@ -861,22 +872,28 @@ class Video:
                 else:
                     from paddleocr import PaddleOCR
 
-                    ocr_init_kwargs: dict[str, Any] = {
-                        "text_detection_model_dir": self.det_model_dir,
-                        "text_detection_model_name": os.path.basename(self.det_model_dir),
-                        "text_recognition_model_dir": self.rec_model_dir,
-                        "text_recognition_model_name": os.path.basename(self.rec_model_dir),
-                        "use_textline_orientation": use_angle_cls,
-                        "use_doc_orientation_classify": False,
-                        "use_doc_unwarping": False,
-                        "device": "gpu" if use_gpu else "cpu",
-                    }
+                    ocr_key = (self.det_model_dir, self.rec_model_dir, self.cls_model_dir if use_angle_cls else None, use_gpu)
+                    if Video._cached_ocr_model is not None and Video._cached_ocr_model_key == ocr_key:
+                        ocr = Video._cached_ocr_model
+                    else:
+                        ocr_init_kwargs: dict[str, Any] = {
+                            "text_detection_model_dir": self.det_model_dir,
+                            "text_detection_model_name": os.path.basename(self.det_model_dir),
+                            "text_recognition_model_dir": self.rec_model_dir,
+                            "text_recognition_model_name": os.path.basename(self.rec_model_dir),
+                            "use_textline_orientation": use_angle_cls,
+                            "use_doc_orientation_classify": False,
+                            "use_doc_unwarping": False,
+                            "device": "gpu" if use_gpu else "cpu",
+                        }
 
-                    if use_angle_cls:
-                        ocr_init_kwargs["textline_orientation_model_dir"] = self.cls_model_dir
-                        ocr_init_kwargs["textline_orientation_model_name"] = os.path.basename(self.cls_model_dir)
+                        if use_angle_cls:
+                            ocr_init_kwargs["textline_orientation_model_dir"] = self.cls_model_dir
+                            ocr_init_kwargs["textline_orientation_model_name"] = os.path.basename(self.cls_model_dir)
 
-                    ocr = PaddleOCR(**ocr_init_kwargs)
+                        ocr = PaddleOCR(**ocr_init_kwargs)
+                        Video._cached_ocr_model = ocr
+                        Video._cached_ocr_model_key = ocr_key
 
                     print("Starting PaddleOCR...", flush=True)
 

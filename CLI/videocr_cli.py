@@ -28,12 +28,16 @@ from wakepy import keep
 from videocr import save_subtitles_to_file, utils
 from videocr.lang_dictionaries import GOOGLE_LENS_LANGS, PADDLEOCR_LANGS
 
+VIDEO_EXTENSIONS = {'.mp4', '.mkv', '.avi', '.mov'}
+
 
 # custom validators for argparse
 def valid_video_path(arg: str) -> str:
-    if not os.path.isfile(arg):
-        raise argparse.ArgumentTypeError(f"Video file does not exist or is not a valid file: '{arg}'")
-    return arg
+    if os.path.isdir(arg):
+        return arg
+    if os.path.isfile(arg):
+        return arg
+    raise argparse.ArgumentTypeError(f"Path does not exist: '{arg}'")
 
 
 def valid_output_path(arg: str) -> str:
@@ -97,7 +101,7 @@ def valid_alignment_name(arg: str) -> str | None:
 def main() -> None:
     parser = argparse.ArgumentParser(description='Extract subtitles from video using PaddleOCR.')
 
-    parser.add_argument('--video_path', type=valid_video_path, required=True, help='Path to the video file')
+    parser.add_argument('--video_path', type=valid_video_path, required=True, help='Path to a video file or directory of video files')
     parser.add_argument('--output', type=valid_output_path, default='subtitle.srt', help='Output SRT file path (default: subtitle.srt)')
     parser.add_argument('--ocr_engine', type=str, choices=['paddleocr', 'google_lens'], default='paddleocr', help='OCR engine to use in the recognition step (default: paddleocr)')
     parser.add_argument('--lang', type=str, default='en', help='OCR language code (default: en)')
@@ -174,32 +178,49 @@ def main() -> None:
 
         keep_awake_manager = nullcontext() if args.allow_system_sleep else keep.running()
 
+        video_paths: list[tuple[str, str]] = []
+        if os.path.isdir(args.video_path):
+            for entry in sorted(os.listdir(args.video_path)):
+                _, ext = os.path.splitext(entry)
+                if ext.lower() in VIDEO_EXTENSIONS:
+                    video_file = os.path.join(args.video_path, entry)
+                    srt_file = os.path.join(args.video_path, f"{os.path.splitext(entry)[0]}.srt")
+                    video_paths.append((video_file, srt_file))
+            if not video_paths:
+                raise ValueError(f"No video files found in '{args.video_path}'. Supported formats: {', '.join(sorted(VIDEO_EXTENSIONS))}")
+        else:
+            video_paths.append((args.video_path, args.output))
+
         with keep_awake_manager:
-            save_subtitles_to_file(
-                video_path=args.video_path,
-                file_path=args.output,
-                ocr_engine=args.ocr_engine,
-                lang=args.lang,
-                time_start=args.time_start,
-                time_end=args.time_end,
-                conf_threshold=args.conf_threshold,
-                sim_threshold=args.sim_threshold,
-                max_merge_gap_sec=args.max_merge_gap,
-                use_fullframe=args.use_fullframe,
-                use_gpu=args.use_gpu,
-                use_angle_cls=args.use_angle_cls,
-                use_server_model=args.use_server_model,
-                brightness_threshold=args.brightness_threshold,
-                ssim_threshold=args.ssim_threshold,
-                subtitle_position=args.subtitle_position,
-                frames_to_skip=args.frames_to_skip,
-                crop_zones=crop_zones,
-                normalize_to_simplified_chinese=args.normalize_to_simplified_chinese,
-                post_processing=args.post_processing,
-                min_subtitle_duration_sec=args.min_subtitle_duration,
-                ocr_image_max_width=args.ocr_image_max_width,
-                subtitle_alignments=[args.subtitle_alignment, args.subtitle_alignment2]
-            )
+            for i, (video_path, output_path) in enumerate(video_paths):
+                if len(video_paths) > 1:
+                    print(f"\n[{i + 1}/{len(video_paths)}] Processing: {os.path.basename(video_path)}", flush=True)
+
+                save_subtitles_to_file(
+                    video_path=video_path,
+                    file_path=output_path,
+                    ocr_engine=args.ocr_engine,
+                    lang=args.lang,
+                    time_start=args.time_start,
+                    time_end=args.time_end,
+                    conf_threshold=args.conf_threshold,
+                    sim_threshold=args.sim_threshold,
+                    max_merge_gap_sec=args.max_merge_gap,
+                    use_fullframe=args.use_fullframe,
+                    use_gpu=args.use_gpu,
+                    use_angle_cls=args.use_angle_cls,
+                    use_server_model=args.use_server_model,
+                    brightness_threshold=args.brightness_threshold,
+                    ssim_threshold=args.ssim_threshold,
+                    subtitle_position=args.subtitle_position,
+                    frames_to_skip=args.frames_to_skip,
+                    crop_zones=crop_zones,
+                    normalize_to_simplified_chinese=args.normalize_to_simplified_chinese,
+                    post_processing=args.post_processing,
+                    min_subtitle_duration_sec=args.min_subtitle_duration,
+                    ocr_image_max_width=args.ocr_image_max_width,
+                    subtitle_alignments=[args.subtitle_alignment, args.subtitle_alignment2]
+                )
     except ValueError as e:
         print(f"Error: {e}")
         sys.exit(1)
